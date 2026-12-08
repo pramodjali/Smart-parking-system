@@ -12,3 +12,4 @@
 .slot.occupied .slot-label{color:#a43f35}
 .slot.occupied .slot-kind{color:#b86b61}
 .slot.occupied:after{background:#df9991}
+.text-input.input-invalid{border-color:#d9796c;background:#fffaf9;box-shadow:0 0 0 3px #d9796c22}

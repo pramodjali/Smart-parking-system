@@ -153,19 +153,63 @@ function showView(view) {
   if (location.hash !== `#${view}`) history.replaceState(null, '', `#${view}`);
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
+const STATE_CODES = new Set([
+  'AN', 'AP', 'AR', 'AS', 'BR', 'CG', 'CH', 'DD', 'DL', 'DN',
+  'GA', 'GJ', 'HP', 'HR', 'JH', 'JK', 'KA', 'KL', 'LA', 'LD',
+  'MH', 'ML', 'MN', 'MP', 'MZ', 'NL', 'OD', 'OR', 'PB', 'PY',
+  'RJ', 'SK', 'TG', 'TN', 'TR', 'TS', 'UA', 'UK', 'UP', 'WB'
+]);
+
+/** Validates an Indian RTO or Bharat (BH) number plate and returns its normalized format, or null if invalid. */
+function parseValidRegistration(raw) {
+  const compact = String(raw || '').toUpperCase().replace(/[\s-]+/g, '');
+  const bhMatch = compact.match(/^(\d{2})BH(?!0000)(\d{4})([A-Z]{1,2})$/);
+  if (bhMatch) return `${bhMatch[1]} BH ${bhMatch[2]} ${bhMatch[3]}`;
+  const stateMatch = compact.match(/^([A-Z]{2})(0[1-9]|[1-9]\d?)([A-Z]{1,3})(?!0000)(\d{4})$/);
+  if (!stateMatch || !STATE_CODES.has(stateMatch[1])) return null;
+  if (stateMatch[2].length === 1 && stateMatch[1] !== 'DL') return null;
+  return `${stateMatch[1]} ${stateMatch[2]} ${stateMatch[3]} ${stateMatch[4]}`;
+}
+
+function clearFormErrors() {
+  $('#form-error').classList.add('hidden');
+  $('#registration').classList.remove('input-invalid');
+  $('#mileage').classList.remove('input-invalid');
+}
+
 function openModal() { $('#entry-modal').classList.remove('hidden'); $('#registration').focus(); }
-function closeModal() { $('#entry-modal').classList.add('hidden'); $('#entry-form').reset(); $('#form-error').classList.add('hidden'); }
+function closeModal() { $('#entry-modal').classList.add('hidden'); $('#entry-form').reset(); clearFormErrors(); }
 function findNearestSlot(type) {
   const used = usedSlotIds();
   return slotCatalog.filter(s => s.type === type && !used.has(s.id)).sort((a,b) => a.distance - b.distance)[0];
 }
 function registerVehicle(event) {
   event.preventDefault();
-  const registration = $('#registration').value.trim().toUpperCase().replace(/\s+/g, ' ');
+  clearFormErrors();
+  const registration = parseValidRegistration($('#registration').value);
   const type = $('#vehicle-type').value, fuel = $('#fuel-type').value, mileage = Number($('#mileage').value);
   const error = $('#form-error');
-  if (!registration || mileage <= 0 || mileage > 100) { error.textContent = 'Enter a valid registration and mileage between 1 and 100 km/L.'; error.classList.remove('hidden'); return; }
-  if (activeRecords().some(r => r.registration.toLowerCase() === registration.toLowerCase())) { error.textContent = 'This vehicle is already parked in the lot.'; error.classList.remove('hidden'); return; }
+  if (!registration) {
+    $('#registration').classList.add('input-invalid');
+    error.textContent = 'Not valid: enter a valid number plate (e.g. KA 03 MN 4521 or 23 BH 1234 AB).';
+    error.classList.remove('hidden');
+    $('#registration').focus();
+    return;
+  }
+  if (Number.isNaN(mileage) || mileage <= 0 || mileage > 100) {
+    $('#mileage').classList.add('input-invalid');
+    error.textContent = 'Not valid: enter a mileage between 1 and 100 km/L.';
+    error.classList.remove('hidden');
+    $('#mileage').focus();
+    return;
+  }
+  if (activeRecords().some(r => r.registration.toLowerCase() === registration.toLowerCase())) {
+    $('#registration').classList.add('input-invalid');
+    error.textContent = 'This vehicle is already parked in the lot.';
+    error.classList.remove('hidden');
+    $('#registration').focus();
+    return;
+  }
   const slot = findNearestSlot(type);
   if (!slot) { error.textContent = `There are no available ${type === 'two' ? 'two-wheeler' : 'four-wheeler'} spaces right now.`; error.classList.remove('hidden'); return; }
   const distanceKm = slot.distance / 1000;
@@ -215,6 +259,7 @@ $('#close-modal').addEventListener('click', closeModal);
 $('#entry-modal').addEventListener('click', e => { if (e.target === $('#entry-modal')) closeModal(); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
 $('#entry-form').addEventListener('submit', registerVehicle);
+['#registration', '#mileage'].forEach(sel => $(sel).addEventListener('input', clearFormErrors));
 $('#record-search').addEventListener('input', e => { searchTerm = e.target.value; renderRecords(); });
 $$('.filter-tab').forEach(tab => tab.addEventListener('click', () => { currentFilter = tab.dataset.filter; $$('.filter-tab').forEach(t => t.classList.toggle('selected', t === tab)); renderRecords(); }));
 $('#vehicle-count').addEventListener('input', e => { $('#vehicle-count-display').textContent = `${e.target.value} vehicles`; });
