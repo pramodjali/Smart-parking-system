@@ -1,0 +1,12 @@
+services:
+  mongo:
+    image: mongo:7
+    container_name: ecopark-mongo
+    restart: unless-stopped
+    ports:
+      - "27017:27017"
+    volumes:
+      - ecopark_mongo_data:/data/db
+
+volumes:
+  ecopark_mongo_data:
